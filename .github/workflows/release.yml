@@ -1,0 +1,52 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to (re)publish, e.g. v1.0.1'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+
+      - name: Lint PHP
+        run: find . -name '*.php' -not -path './dist/*' -print0 | xargs -0 -n1 php -l > /dev/null
+
+      - name: Check version matches tag
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          VERSION=$(sed -n 's/^ \* Version: *//p' ironeye-booking.php | tr -d '[:space:]')
+          CONST=$(sed -n "s/.*define( 'IEB_VERSION', '\([^']*\)' ).*/\1/p" ironeye-booking.php)
+          echo "tag=$TAG header=$VERSION constant=$CONST"
+          [ "v$VERSION" = "$TAG" ] && [ "$VERSION" = "$CONST" ] || { echo "::error::Version in ironeye-booking.php must match the tag"; exit 1; }
+
+      - name: Build ZIP
+        run: bin/build-zip.sh
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          NOTES=$(git tag -l --format='%(contents)' "$TAG")
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" dist/ironeye-booking.zip --clobber
+          else
+            gh release create "$TAG" dist/ironeye-booking.zip --title "Ironeye Booking ${TAG#v}" --notes "${NOTES:-Release $TAG}"
+          fi

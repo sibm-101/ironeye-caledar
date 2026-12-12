@@ -1,0 +1,5 @@
+dist/
+.wp-test/
+node_modules/
+*.bak
+.DS_Store
