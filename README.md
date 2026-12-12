@@ -12,8 +12,9 @@ Booking pages with the Ironeye logo, a video and an appointment calendar connect
 bin/release.sh 1.0.1 "Short description of the change"
 ```
 
-This bumps the version, commits, tags `v1.0.1` and pushes. The **Release** GitHub Action builds
-`ironeye-booking.zip` and publishes the GitHub release. Sites running the plugin then see the update in
+This bumps the version, commits and pushes to `main`. Whenever the version on `main` changes, the
+**Release** GitHub Action builds `ironeye-booking.zip` and publishes release `v1.0.1`. (Editing the
+version by hand in `ironeye-booking.php` – header and `IEB_VERSION` – and `readme.txt` works too.) Sites running the plugin then see the update in
 **Dashboard → Updates** (or install it automatically if auto-updates are switched on for the plugin).
 If this repository is private, each site needs a read-only GitHub token in **Ironeye Booking → Settings**.
 

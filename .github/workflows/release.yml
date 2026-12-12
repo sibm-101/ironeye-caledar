@@ -1,24 +1,25 @@
 name: Release
 
+# Publishes a GitHub release (with ironeye-booking.zip attached) whenever the
+# plugin version in ironeye-booking.php changes on main. WordPress sites pick
+# the new release up as a normal plugin update.
 on:
   push:
-    tags: ['v*']
+    branches: [main]
   workflow_dispatch:
-    inputs:
-      tag:
-        description: 'Existing tag to (re)publish, e.g. v1.0.1'
-        required: true
 
 permissions:
   contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.inputs.tag || github.ref }}
 
       - name: Set up PHP
         uses: shivammathur/setup-php@v2
@@ -28,25 +29,36 @@ jobs:
       - name: Lint PHP
         run: find . -name '*.php' -not -path './dist/*' -print0 | xargs -0 -n1 php -l > /dev/null
 
-      - name: Check version matches tag
+      - name: Read version
+        id: v
         run: |
-          TAG="${{ github.event.inputs.tag || github.ref_name }}"
           VERSION=$(sed -n 's/^ \* Version: *//p' ironeye-booking.php | tr -d '[:space:]')
           CONST=$(sed -n "s/.*define( 'IEB_VERSION', '\([^']*\)' ).*/\1/p" ironeye-booking.php)
-          echo "tag=$TAG header=$VERSION constant=$CONST"
-          [ "v$VERSION" = "$TAG" ] && [ "$VERSION" = "$CONST" ] || { echo "::error::Version in ironeye-booking.php must match the tag"; exit 1; }
+          [ "$VERSION" = "$CONST" ] || { echo "::error::Plugin header version ($VERSION) and IEB_VERSION ($CONST) differ"; exit 1; }
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-      - name: Build ZIP
-        run: bin/build-zip.sh
-
-      - name: Publish release
+      - name: Check whether this version is already released
+        id: exists
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="${{ github.event.inputs.tag || github.ref_name }}"
-          NOTES=$(git tag -l --format='%(contents)' "$TAG")
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release upload "$TAG" dist/ironeye-booking.zip --clobber
-          else
-            gh release create "$TAG" dist/ironeye-booking.zip --title "Ironeye Booking ${TAG#v}" --notes "${NOTES:-Release $TAG}"
+          if gh release view "v${{ steps.v.outputs.version }}" > /dev/null 2>&1; then
+            echo "Release v${{ steps.v.outputs.version }} already exists - nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Build ZIP
+        if: steps.exists.outputs.skip != 'true'
+        run: bin/build-zip.sh
+
+      - name: Publish release
+        if: steps.exists.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="${{ steps.v.outputs.version }}"
+          NOTES=$(awk -v v="= $V =" '$0==v{f=1;next} /^= /{f=0} f' readme.txt)
+          gh release create "v$V" dist/ironeye-booking.zip \
+            --target "${{ github.sha }}" \
+            --title "Ironeye Booking $V" \
+            --notes "${NOTES:-Release $V}"
