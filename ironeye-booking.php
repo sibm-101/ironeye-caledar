@@ -3,7 +3,7 @@
  * Plugin Name:       Ironeye Booking
  * Plugin URI:        https://github.com/sibm-101/ironeye-caledar
  * Description:       Booking pages with logo, video and an appointment calendar connected to Google Calendar. Manage multiple calendars, custom questions, emails and bookings from the dashboard.
- * Version:           1.0.0
+ * Version:           1.0.1
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Ironeye
@@ -16,7 +16,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'IEB_VERSION', '1.0.0' );
+define( 'IEB_VERSION', '1.0.1' );
 define( 'IEB_FILE', __FILE__ );
 define( 'IEB_DIR', plugin_dir_path( __FILE__ ) );
 define( 'IEB_URL', plugin_dir_url( __FILE__ ) );

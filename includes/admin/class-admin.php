@@ -766,8 +766,12 @@ class IEB_Admin {
 				<ol>
 					<li>Go to <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">console.cloud.google.com</a>, sign in with the Google account that owns the calendar, and create a project (top bar → <em>Select a project</em> → <em>New project</em>, e.g. “Ironeye Booking”).</li>
 					<li>Open <a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noopener">APIs &amp; Services → Library → Google Calendar API</a> and click <strong>Enable</strong>.</li>
-					<li>Open <strong>APIs &amp; Services → OAuth consent screen</strong> (Google Auth Platform). Choose <strong>External</strong> (or <em>Internal</em> if you use Google Workspace and only your team connects), enter an app name and your email, and save.
-						Under <strong>Audience</strong>, click <strong>Publish app</strong> (“In production”). <em>If you leave it in “Testing”, Google disconnects the calendar every 7 days.</em> You do not need Google verification for your own account – on the connect screen click <em>Advanced → Go to (app name)</em>.</li>
+					<li>Open <strong>Google Auth Platform → Branding</strong> (formerly “OAuth consent screen”), enter an app name and your email, and save. Then open <strong>Audience</strong>:
+						<ul style="list-style:disc;margin-left:20px">
+							<li><strong>If the calendar is on a Google Workspace account (e.g. you@yourcompany.com):</strong> set User type to <strong>Internal</strong>. No verification, no warning screen and no expiry. (The Cloud project must have been created while signed in with that Workspace account.)</li>
+							<li><strong>Otherwise (e.g. a @gmail.com account):</strong> keep User type <strong>External</strong> and click <strong>Publish app</strong> so the status is <em>In production</em>. When you connect, Google shows “Google hasn’t verified this app” – click <em>Advanced → Go to (app name) (unsafe)</em>. This is safe because it is your own app; verification is only needed for apps used by the public.</li>
+						</ul>
+						<em>Seeing “Access blocked: … has not completed the Google verification process”?</em> The app is still in <em>Testing</em> and your account is not a test user. Use one of the two options above. (Adding yourself under <em>Test users</em> also works, but Google then disconnects the calendar every 7 days.)</li>
 					<li>Open <strong>APIs &amp; Services → Credentials → Create credentials → OAuth client ID</strong>. Application type: <strong>Web application</strong>.</li>
 					<li>Under <strong>Authorised JavaScript origins</strong> add the origin shown above, and under <strong>Authorised redirect URIs</strong> add the redirect URI shown above (use the Copy buttons – it must match exactly).</li>
 					<li>Click <strong>Create</strong>, copy the <strong>Client ID</strong> and <strong>Client Secret</strong> into the form above and click <strong>Save credentials</strong>.</li>
