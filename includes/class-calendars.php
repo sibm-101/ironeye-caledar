@@ -96,6 +96,7 @@ class IEB_Calendars {
 			'blackout_dates'        => '',
 			'location_type'         => 'zoom',
 			'location_details'      => '',
+			'meet_auto'             => true,
 			'notify_email'          => get_option( 'admin_email' ),
 			'questions'             => array(),
 			'visitor_email_subject' => 'Confirmed: {appointment_name} on {date}',
@@ -238,6 +239,7 @@ class IEB_Calendars {
 		$type                    = sanitize_key( $raw['location_type'] ?? 'other' );
 		$out['location_type']    = isset( self::LOCATION_TYPES[ $type ] ) ? $type : 'other';
 		$out['location_details'] = sanitize_textarea_field( $raw['location_details'] ?? '' );
+		$out['meet_auto']        = isset( $raw['meet_auto'] ) ? ! empty( $raw['meet_auto'] ) : ! isset( $raw['location_type'] );
 		if ( in_array( $out['location_type'], array( 'zoom', 'meet' ), true ) ) {
 			$out['location_details'] = esc_url_raw( trim( $out['location_details'] ) );
 		}
@@ -351,6 +353,29 @@ class IEB_Calendars {
 			return $v;
 		}
 		return '24:00' === $v ? '24:00' : '';
+	}
+
+	/**
+	 * Does this calendar create a new Google Meet link for every booking?
+	 *
+	 * @param array $cal Calendar.
+	 * @return bool
+	 */
+	public static function meet_auto( array $cal ) {
+		return 'meet' === ( $cal['location_type'] ?? '' ) && ! empty( $cal['meet_auto'] ) && '' !== ( $cal['google_calendar_id'] ?? '' );
+	}
+
+	/**
+	 * Location shown on the booking page before a time is booked.
+	 *
+	 * @param array $cal Calendar.
+	 * @return string HTML.
+	 */
+	public static function public_location_html( array $cal ) {
+		if ( self::meet_auto( $cal ) ) {
+			return esc_html__( 'Google Meet (your personal link is sent when you book)', 'ironeye-booking' );
+		}
+		return self::location_html( $cal );
 	}
 
 	/**

@@ -94,11 +94,13 @@
 		};
 		function syncLoc() {
 			var t = $( 'input[name="settings[location_type]"]:checked' ).val() || 'other';
-			$( '#ieb-loc-label' ).text( LOC[ t ][ 0 ] );
+			var auto = t === 'meet' && $( '#ieb-meet-auto' ).is( ':checked' );
+			$( '.ieb-meet-auto-row' ).toggle( t === 'meet' );
+			$( '#ieb-loc-label' ).text( auto ? 'Fallback Meet link (optional)' : LOC[ t ][ 0 ] );
 			$( '#ieb-loc-details' ).attr( 'placeholder', LOC[ t ][ 1 ] );
-			$( '#ieb-loc-help' ).text( LOC[ t ][ 2 ] );
+			$( '#ieb-loc-help' ).text( auto ? 'Only used if Google cannot create a Meet link for a booking. Leave empty to point the visitor to the link in their calendar invitation.' : LOC[ t ][ 2 ] );
 		}
-		$( document ).on( 'change', 'input[name="settings[location_type]"]', syncLoc );
+		$( document ).on( 'change', 'input[name="settings[location_type]"], #ieb-meet-auto', syncLoc );
 		if ( $( '#ieb-loc-details' ).length ) {
 			syncLoc();
 		}

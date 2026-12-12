@@ -182,7 +182,7 @@ class IEB_Shortcodes {
 			'rest'            => esc_url_raw( rest_url( IEB_Rest::NS . '/calendars/' . (int) $cal['id'] ) ),
 			'appointmentName' => $cal['appointment_name'],
 			'duration'        => (int) $cal['duration'],
-			'locationHtml'    => IEB_Calendars::location_html( $cal ),
+			'locationHtml'    => IEB_Calendars::public_location_html( $cal ),
 			'calendarTz'      => $cal['timezone'],
 			'maxAdvanceDays'  => (int) $cal['max_advance_days'],
 			'questions'       => $questions,

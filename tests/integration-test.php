@@ -57,6 +57,8 @@ $mock = array(
 	'events'        => array(),
 	'mail'          => array(),
 	'mail_fail'     => false,
+	'meet'          => 'success', // success | pending | failure
+	'last_url'      => '',
 );
 // Pretend Google is connected.
 IEB_Crypto::update_option( IEB_Google::OPT_TOKENS, array( 'access_token' => 'tok', 'refresh_token' => 'ref', 'expires_at' => time() + 3600 ) );
@@ -84,13 +86,25 @@ add_filter(
 			}
 			$ev               = json_decode( $args['body'], true );
 			$mock['events'][] = $ev;
+			$mock['last_url'] = $url;
+			if ( isset( $ev['conferenceData']['createRequest'] ) ) {
+				if ( 'success' === $mock['meet'] ) {
+					$ev['hangoutLink'] = 'https://meet.google.com/new-' . substr( $ev['id'], 3, 4 );
+				} else {
+					$ev['conferenceData']['createRequest']['status'] = array( 'statusCode' => $mock['meet'] );
+				}
+			}
 			if ( $mock['insert_409'] ) {
 				return $json( 409, array( 'error' => array( 'message' => 'The requested identifier already exists.' ) ) );
 			}
 			return $json( 200, array_merge( $ev, array( 'htmlLink' => 'https://calendar.google.com/event?eid=x' ) ) );
 		}
 		if ( false !== strpos( $url, 'googleapis.com/calendar/v3/calendars/' ) && 'GET' === $args['method'] ) {
-			return $json( 200, array( 'id' => basename( wp_parse_url( $url, PHP_URL_PATH ) ), 'htmlLink' => 'https://calendar.google.com/event?eid=existing' ) );
+			$got = array( 'id' => basename( wp_parse_url( $url, PHP_URL_PATH ) ), 'htmlLink' => 'https://calendar.google.com/event?eid=existing' );
+			if ( 'pending' === $mock['meet'] ) {
+				$got['conferenceData'] = array( 'entryPoints' => array( array( 'entryPointType' => 'video', 'uri' => 'https://meet.google.com/late-link' ) ) );
+			}
+			return $json( 200, $got );
 		}
 		if ( false !== strpos( $url, 'api.github.com/repos/' ) && false !== strpos( $url, '/releases/latest' ) ) {
 			return $json( 200, array( 'tag_name' => 'v9.9.9', 'html_url' => 'https://github.com/x/y/releases/v9.9.9', 'body' => 'Notes', 'published_at' => '2026-12-12T00:00:00Z', 'assets' => array( array( 'name' => 'ironeye-booking.zip', 'url' => 'https://api.github.com/repos/sibm-101/ironeye-caledar/releases/assets/1' ) ) ) );
@@ -412,6 +426,79 @@ $upd = IEB_Updater::check( false, array(), plugin_basename( IEB_FILE ) );
 check( is_array( $upd ) && '9.9.9' === $upd['version'] && false !== strpos( $upd['package'], '/releases/assets/' ), 'newer GitHub release offered as a WordPress update' );
 $info = IEB_Updater::info( false, 'plugin_information', (object) array( 'slug' => dirname( plugin_basename( IEB_FILE ) ) ) );
 check( is_object( $info ) && '9.9.9' === $info->version, '"View details" information available' );
+
+/* ---------------- 12. Unique Google Meet links ---------------- */
+section( '12. Unique Google Meet link per booking' );
+$m_id = IEB_Calendars::save(
+	0,
+	'Meet calendar',
+	IEB_Calendars::sanitize(
+		array(
+			'appointment_name'   => 'Meet call',
+			'duration'           => 30,
+			'timezone'           => 'Asia/Karachi',
+			'hours'              => weekdays_hours( '19:00', '23:00', array( 'mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun' ) ),
+			'slot_interval'      => 30,
+			'min_notice_hours'   => 0,
+			'max_advance_days'   => 60,
+			'google_calendar_id' => 'meet@group.calendar.google.com',
+			'location_type'      => 'meet',
+			'meet_auto'          => '1',
+			'location_details'   => '',
+			'notify_email'       => 'owner@example.com',
+		)
+	)
+);
+$M = IEB_Calendars::get( $m_id );
+check( IEB_Calendars::meet_auto( $M ), 'Meet auto-generation enabled for the calendar' );
+wp_set_current_user( 0 );
+check( false !== strpos( do_shortcode( '[ironeye_booking_calendar id="' . $m_id . '"]' ), 'personal link is sent when you book' ), 'booking page explains the link is sent after booking' );
+wp_set_current_user( 1 );
+wp_cache_flush();
+list( $st, $data ) = rest( 'GET', "/calendars/$m_id/slots", null, array( 'from' => $from, 'to' => $to ) );
+$mslots = $data['slots'];
+$mbase  = array( 'timezone' => 'America/New_York', 'elapsed' => 5000, 'name' => 'Meet Guest', 'email' => 'mg@example.com', 'phone' => '+1 212 555 0100' );
+$mock['events'] = array();
+$mock['mail']   = array();
+$mock['meet']   = 'success';
+list( $st, $data ) = rest( 'POST', "/calendars/$m_id/bookings", array_merge( $mbase, array( 'start' => $mslots[0] ) ) );
+$ev = end( $mock['events'] );
+check( 200 === $st && isset( $ev['conferenceData']['createRequest']['conferenceSolutionKey']['type'] ) && 'hangoutsMeet' === $ev['conferenceData']['createRequest']['conferenceSolutionKey']['type'], 'event requests a new Google Meet conference' );
+check( false !== strpos( $mock['last_url'], 'conferenceDataVersion=1' ), 'conferenceDataVersion=1 sent to Google' );
+$link = 'https://meet.google.com/new-' . substr( $ev['id'], 3, 4 );
+check( false !== strpos( $data['booking']['location_html'], 'href="' . $link . '"' ), 'thank-you screen shows the unique, clickable Meet link' );
+check( false !== strpos( $mock['mail'][0]['message'], $link ) && false !== strpos( $mock['mail'][1]['message'], $link ), 'both emails contain the unique Meet link' );
+$mrow = IEB_Bookings::get( $wpdb->get_var( 'SELECT id FROM ' . IEB_Install::table( 'bookings' ) . " WHERE calendar_id = $m_id ORDER BY id DESC" ) );
+check( $link === $mrow['location_details'] && '' === (string) $mrow['error'], 'booking record stores the unique Meet link' );
+check( false !== strpos( IEB_ICS::build( $mrow, $M ), 'URL:' . $link ), '.ics contains the unique Meet link' );
+check( false !== strpos( $data['booking']['google_url'], rawurlencode( $link ) ), 'Add-to-Google-Calendar link contains the Meet link' );
+// Second booking gets a different link.
+list( $st, $data2 ) = rest( 'POST', "/calendars/$m_id/bookings", array_merge( $mbase, array( 'start' => $mslots[1], 'email' => 'mg2@example.com' ) ) );
+check( 200 === $st && $data2['booking']['location_html'] !== $data['booking']['location_html'], 'each booking gets its own Meet link' );
+// Pending: link appears when the event is re-read.
+$mock['meet'] = 'pending';
+list( $st, $data ) = rest( 'POST', "/calendars/$m_id/bookings", array_merge( $mbase, array( 'start' => $mslots[2] ) ) );
+check( 200 === $st && false !== strpos( $data['booking']['location_html'], 'https://meet.google.com/late-link' ), 'Meet link still delivered when Google creates it a moment later' );
+// Failure without fallback.
+$mock['meet'] = 'failure';
+list( $st, $data ) = rest( 'POST', "/calendars/$m_id/bookings", array_merge( $mbase, array( 'start' => $mslots[3] ) ) );
+$frow = IEB_Bookings::get( $wpdb->get_var( 'SELECT id FROM ' . IEB_Install::table( 'bookings' ) . " WHERE calendar_id = $m_id ORDER BY id DESC" ) );
+check( 200 === $st && false !== stripos( $data['booking']['location_html'], 'calendar invitation' ) && false !== strpos( $frow['error'], 'could not be generated' ), 'Meet failure: booking still confirmed, visitor pointed to invite, error logged' );
+// Failure with a fallback link.
+$M2                     = array_intersect_key( $M, IEB_Calendars::defaults() );
+$M2['location_details'] = 'https://meet.google.com/fix-ed-link';
+IEB_Calendars::save( $m_id, 'Meet calendar', $M2 );
+list( $st, $data ) = rest( 'POST', "/calendars/$m_id/bookings", array_merge( $mbase, array( 'start' => $mslots[4] ) ) );
+check( 200 === $st && false !== strpos( $data['booking']['location_html'], 'https://meet.google.com/fix-ed-link' ), 'Meet failure with fallback link set: fallback link used' );
+$mock['meet'] = 'success';
+// Turning the option off uses the fixed link, no conference request.
+$M2['meet_auto'] = false;
+IEB_Calendars::save( $m_id, 'Meet calendar', $M2 );
+$mock['events'] = array();
+list( $st, $data ) = rest( 'POST', "/calendars/$m_id/bookings", array_merge( $mbase, array( 'start' => $mslots[5] ) ) );
+$ev = end( $mock['events'] );
+check( 200 === $st && ! isset( $ev['conferenceData'] ) && 'https://meet.google.com/fix-ed-link' === $ev['location'], 'option off: fixed Meet link used, no new conference' );
+check( false === IEB_Calendars::sanitize( array( 'location_type' => 'meet', 'meet_auto' => '0' ) )['meet_auto'], 'unticking the option is saved' );
 
 /* ---------------- 11. Security ---------------- */
 section( '11. Access control' );

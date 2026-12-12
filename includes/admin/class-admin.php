@@ -355,6 +355,14 @@ class IEB_Admin {
 									<label><input type="radio" name="settings[location_type]" value="<?php echo esc_attr( $key ); ?>" <?php checked( $s['location_type'], $key ); ?>> <?php echo esc_html( $label ); ?></label>
 								<?php endforeach; ?>
 							</fieldset></td></tr>
+						<tr class="ieb-meet-auto-row"><th><?php esc_html_e( 'Unique Meet links', 'ironeye-booking' ); ?></th>
+							<td><input type="hidden" name="settings[meet_auto]" value="0">
+								<label><input type="checkbox" id="ieb-meet-auto" name="settings[meet_auto]" value="1" <?php checked( ! empty( $s['meet_auto'] ) ); ?>> <?php esc_html_e( 'Create a new Google Meet link for every booking', 'ironeye-booking' ); ?></label>
+								<p class="description"><?php esc_html_e( 'The link is created in your connected Google Calendar and sent to the visitor in the calendar invitation, confirmation email, thank-you screen and .ics file. Needs a Google Calendar selected under General.', 'ironeye-booking' ); ?></p>
+								<?php if ( ! empty( $s['meet_auto'] ) && 'meet' === $s['location_type'] && '' === $s['google_calendar_id'] && ! empty( $s['id'] ) ) : ?>
+									<p class="ieb-error-text"><?php esc_html_e( 'No Google Calendar is selected for this calendar, so Meet links cannot be generated – the link below is used instead.', 'ironeye-booking' ); ?></p>
+								<?php endif; ?>
+							</td></tr>
 						<tr><th><label for="ieb-loc-details" id="ieb-loc-label"><?php esc_html_e( 'Details', 'ironeye-booking' ); ?></label></th>
 							<td><textarea id="ieb-loc-details" name="settings[location_details]" rows="3" class="large-text"><?php echo esc_textarea( $s['location_details'] ); ?></textarea>
 							<p class="description" id="ieb-loc-help"></p></td></tr>

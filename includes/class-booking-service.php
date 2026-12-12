@@ -176,13 +176,16 @@ class IEB_Booking_Service {
 				);
 				return new WP_Error( 'ieb_calendar_unavailable', __( 'We could not confirm your booking because the calendar is unavailable. Nothing was booked. Please try again shortly.', 'ironeye-booking' ), array( 'status' => 503 ) );
 			}
-			IEB_Bookings::update(
-				$id,
-				array(
-					'google_event_id'   => sanitize_text_field( $event['id'] ?? '' ),
-					'google_event_link' => esc_url_raw( $event['htmlLink'] ?? '' ),
-				)
+			$update = array(
+				'google_event_id'   => sanitize_text_field( $event['id'] ?? '' ),
+				'google_event_link' => esc_url_raw( $event['htmlLink'] ?? '' ),
 			);
+			if ( IEB_Calendars::meet_auto( $cal ) ) {
+				$update = array_merge( $update, self::meet_result( $cal, $event ) );
+			}
+			IEB_Bookings::update( $id, $update );
+		} elseif ( 'meet' === $cal['location_type'] && ! empty( $cal['meet_auto'] ) ) {
+			IEB_Bookings::update( $id, array( 'error' => 'Google Meet link not generated: no Google Calendar is selected for this calendar, so the fallback link was used.' ) );
 		}
 
 		IEB_Bookings::update( $id, array( 'status' => 'confirmed' ) );
@@ -197,6 +200,43 @@ class IEB_Booking_Service {
 
 		do_action( 'ieb_booking_confirmed', $booking, $cal );
 		return IEB_Bookings::get( $id );
+	}
+
+	/**
+	 * The generated Google Meet link (waits briefly if Google is still creating it).
+	 * Falls back to the calendar's fixed Meet link if one is set.
+	 *
+	 * @param array $cal   Calendar.
+	 * @param array $event Created event.
+	 * @return array Booking columns to update.
+	 */
+	private static function meet_result( array $cal, array $event ) {
+		$link = IEB_Google::meet_link( $event );
+		for ( $i = 0; '' === $link && $i < 3 && ! empty( $event['id'] ); $i++ ) {
+			$status = $event['conferenceData']['createRequest']['status']['statusCode'] ?? '';
+			if ( 'failure' === $status ) {
+				break;
+			}
+			sleep( 1 );
+			$fresh = IEB_Google::get_event( $cal['google_calendar_id'], $event['id'] );
+			if ( is_wp_error( $fresh ) ) {
+				break;
+			}
+			$event = $fresh;
+			$link  = IEB_Google::meet_link( $event );
+		}
+		if ( '' !== $link ) {
+			return array(
+				'location_type'    => 'meet',
+				'location_details' => esc_url_raw( $link ),
+			);
+		}
+		$fallback = trim( (string) $cal['location_details'] );
+		return array(
+			'location_type'    => $fallback ? 'meet' : 'other',
+			'location_details' => $fallback ? $fallback : __( 'Google Meet – join using the link in your Google Calendar invitation.', 'ironeye-booking' ),
+			'error'            => 'Google Meet link could not be generated' . ( $fallback ? '; the fallback Meet link was used.' : '; the visitor was told to use the link in the calendar invitation.' ),
+		);
 	}
 
 	/**
@@ -225,7 +265,7 @@ class IEB_Booking_Service {
 		$parts   = array();
 		$parts[] = 'Booked via Ironeye Booking (' . $cal['name'] . ')';
 		$parts[] = "Name: {$booking['name']}\nEmail: {$booking['email']}\nPhone: {$booking['phone']}\nVisitor time zone: {$booking['visitor_tz']}";
-		$parts[] = 'Location: ' . IEB_Calendars::location_text( $booking );
+		$parts[] = 'Location: ' . ( IEB_Calendars::meet_auto( $cal ) ? 'Google Meet (use the Join button on this event)' : IEB_Calendars::location_text( $booking ) );
 		if ( $booking['answers'] ) {
 			$parts[] = self::answers_text( $booking['answers'] );
 		}
@@ -240,9 +280,13 @@ class IEB_Booking_Service {
 	 * @return array
 	 */
 	public static function event_resource( array $cal, array $booking ) {
-		$location = in_array( $booking['location_type'], array( 'zoom', 'meet', 'in_person' ), true ) && $booking['location_details']
+		$meet_auto = IEB_Calendars::meet_auto( $cal );
+		$location  = in_array( $booking['location_type'], array( 'zoom', 'meet', 'in_person' ), true ) && $booking['location_details']
 			? $booking['location_details']
 			: IEB_Calendars::location_text( $booking );
+		if ( $meet_auto ) {
+			$location = ''; // Google shows the generated Meet link on the event itself.
+		}
 		$event    = array(
 			// Deterministic ID (base32hex-safe) so a retried request can never create a duplicate event.
 			'id'          => 'ieb' . $booking['token'],
@@ -265,6 +309,14 @@ class IEB_Booking_Service {
 			),
 			'reminders'   => array( 'useDefault' => true ),
 		);
+		if ( $meet_auto ) {
+			$event['conferenceData'] = array(
+				'createRequest' => array(
+					'requestId'             => $booking['token'],
+					'conferenceSolutionKey' => array( 'type' => 'hangoutsMeet' ),
+				),
+			);
+		}
 		return apply_filters( 'ieb_google_event', $event, $booking, $cal );
 	}
 

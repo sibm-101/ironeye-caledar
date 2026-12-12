@@ -402,12 +402,41 @@ class IEB_Google {
 	 * @return array|WP_Error Event resource.
 	 */
 	public static function create_event( $calendar_id, array $event ) {
-		$path = '/calendars/' . rawurlencode( $calendar_id ) . '/events?sendUpdates=all&conferenceDataVersion=0';
+		$path = '/calendars/' . rawurlencode( $calendar_id ) . '/events?sendUpdates=all&conferenceDataVersion=1';
 		$res  = self::api( 'POST', $path, $event );
 		if ( is_wp_error( $res ) && 409 === ( $res->get_error_data()['status'] ?? 0 ) && ! empty( $event['id'] ) ) {
 			// Already created by a previous attempt: fetch it instead of creating a duplicate.
-			return self::api( 'GET', '/calendars/' . rawurlencode( $calendar_id ) . '/events/' . rawurlencode( $event['id'] ) );
+			return self::get_event( $calendar_id, $event['id'] );
 		}
 		return $res;
+	}
+
+	/**
+	 * Fetch one event.
+	 *
+	 * @param string $calendar_id Google calendar ID.
+	 * @param string $event_id    Event ID.
+	 * @return array|WP_Error
+	 */
+	public static function get_event( $calendar_id, $event_id ) {
+		return self::api( 'GET', '/calendars/' . rawurlencode( $calendar_id ) . '/events/' . rawurlencode( $event_id ) );
+	}
+
+	/**
+	 * Google Meet join link of an event ('' if none yet).
+	 *
+	 * @param array $event Event resource.
+	 * @return string
+	 */
+	public static function meet_link( array $event ) {
+		if ( ! empty( $event['hangoutLink'] ) ) {
+			return (string) $event['hangoutLink'];
+		}
+		foreach ( $event['conferenceData']['entryPoints'] ?? array() as $ep ) {
+			if ( 'video' === ( $ep['entryPointType'] ?? '' ) && ! empty( $ep['uri'] ) ) {
+				return (string) $ep['uri'];
+			}
+		}
+		return '';
 	}
 }

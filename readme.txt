@@ -3,7 +3,7 @@ Contributors: ironeye
 Requires at least: 6.0
 Tested up to: 6.9
 Requires PHP: 7.4
-Stable tag: 1.0.1
+Stable tag: 1.1.0
 License: GPLv2 or later
 
 Booking pages with logo, video and an appointment calendar connected to Google Calendar.
@@ -17,6 +17,9 @@ Booking pages with logo, video and an appointment calendar connected to Google C
 * Updates are delivered from GitHub releases.
 
 == Changelog ==
+
+= 1.1.0 =
+* New: create a unique Google Meet link for every booking (Meeting location > Google Meet > "Create a new Google Meet link for every booking"). The link goes into the calendar invitation, emails, thank-you screen and .ics file, with an optional fallback link.
 
 = 1.0.1 =
 * Clearer Google setup instructions, including the "Access blocked" error.
