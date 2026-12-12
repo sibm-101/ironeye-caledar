@@ -147,6 +147,8 @@ class IEB_Bookings {
 		$row['answers'] = is_array( $answers ) ? $answers : array();
 		$row['start']   = strtotime( $row['start_utc'] . ' UTC' );
 		$row['end']     = strtotime( $row['end_utc'] . ' UTC' );
+		$reminders             = json_decode( (string) ( $row['reminders_sent'] ?? '' ), true );
+		$row['reminders_sent'] = is_array( $reminders ) ? $reminders : array();
 		return $row;
 	}
 

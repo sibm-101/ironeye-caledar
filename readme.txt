@@ -3,7 +3,7 @@ Contributors: ironeye
 Requires at least: 6.0
 Tested up to: 6.9
 Requires PHP: 7.4
-Stable tag: 1.2.0
+Stable tag: 1.3.0
 License: GPLv2 or later
 
 Booking pages with logo, video and an appointment calendar connected to Google Calendar.
@@ -17,6 +17,9 @@ Booking pages with logo, video and an appointment calendar connected to Google C
 * Updates are delivered from GitHub releases.
 
 == Changelog ==
+
+= 1.3.0 =
+* New: reminder emails to visitors before their appointment (default 1 hour and 10 minutes before; editable per calendar under Emails). Reminder status is shown on each booking, and Settings shows whether the reminder check is running.
 
 = 1.2.0 =
 * New: "Copy times to…" button on each day in Availability copies that day's hours to the days you choose (with Weekdays / All days shortcuts).

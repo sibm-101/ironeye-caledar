@@ -217,9 +217,25 @@ class IEB_Bookings_Table extends WP_List_Table {
 				return IEB_Admin::status_badge( $b['status'] ) . ( $b['error'] ? '<br><span class="ieb-error-text">' . esc_html( wp_trim_words( $b['error'], 12 ) ) . '</span>' : '' );
 			case 'emails':
 				return esc_html__( 'Visitor:', 'ironeye-booking' ) . ' ' . IEB_Admin::email_badge( $b['visitor_email_status'] ) . '<br>' . esc_html__( 'You:', 'ironeye-booking' ) . ' ' . IEB_Admin::email_badge( $b['admin_email_status'] )
+					. self::reminders_text( $b, $this->cal( $b['calendar_id'] ) )
 					. ( $b['email_error'] ? '<br><span class="ieb-error-text">' . esc_html( wp_trim_words( $b['email_error'], 14 ) ) . '</span>' : '' );
 		}
 		return '';
+	}
+
+	/**
+	 * Compact reminders line.
+	 *
+	 * @param array      $b   Booking.
+	 * @param array|null $cal Calendar.
+	 * @return string
+	 */
+	private static function reminders_text( $b, $cal ) {
+		$parts = array();
+		foreach ( IEB_Reminders::summary( $b, $cal ) as $r ) {
+			$parts[] = esc_html( str_replace( ' before', '', $r[0] ) ) . ' ' . IEB_Admin::email_badge( $r[1] );
+		}
+		return $parts ? '<br>' . esc_html__( 'Reminders:', 'ironeye-booking' ) . ' ' . implode( ' ', $parts ) : '';
 	}
 
 	/**

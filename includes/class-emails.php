@@ -101,6 +101,30 @@ class IEB_Emails {
 	}
 
 	/**
+	 * Reminder to the visitor.
+	 *
+	 * @param array $cal     Calendar.
+	 * @param array $booking Booking.
+	 * @param int   $minutes Minutes until the appointment (for {time_until}).
+	 * @return true|string
+	 */
+	public static function send_reminder( array $cal, array $booking, $minutes ) {
+		$tz                    = $booking['visitor_tz'] ? $booking['visitor_tz'] : $cal['timezone'];
+		$plain                 = self::tokens( $cal, $booking, $tz, false );
+		$html                  = self::tokens( $cal, $booking, $tz, true );
+		$plain['{time_until}'] = IEB_Reminders::human( $minutes );
+		$html['{time_until}']  = $plain['{time_until}'];
+		$subject               = strtr( $cal['reminder_email_subject'], $plain );
+		$body                  = self::render_html( $cal['reminder_email_body'], $plain, $html );
+		$headers               = array( 'Content-Type: text/html; charset=UTF-8' );
+		$first                 = trim( explode( ',', $cal['notify_email'] )[0] );
+		if ( is_email( $first ) ) {
+			$headers[] = 'Reply-To: ' . $first;
+		}
+		return self::mail( $booking['email'], $subject, $body, $headers );
+	}
+
+	/**
 	 * Visitor confirmation.
 	 *
 	 * @param array $cal     Calendar.

@@ -411,8 +411,19 @@ class IEB_Admin {
 							<td><input type="text" class="large-text" id="ieb-aes" name="settings[admin_email_subject]" value="<?php echo esc_attr( $s['admin_email_subject'] ); ?>"></td></tr>
 						<tr><th><label for="ieb-aeb"><?php esc_html_e( 'Your notification – message', 'ironeye-booking' ); ?></label></th>
 							<td><textarea id="ieb-aeb" name="settings[admin_email_body]" rows="12" class="large-text"><?php echo esc_textarea( $s['admin_email_body'] ); ?></textarea></td></tr>
+						<tr><th><?php esc_html_e( 'Reminder emails to the visitor', 'ironeye-booking' ); ?></th>
+							<td><input type="hidden" name="settings[reminders_enabled]" value="0">
+								<label><input type="checkbox" name="settings[reminders_enabled]" value="1" <?php checked( ! empty( $s['reminders_enabled'] ) ); ?>> <?php esc_html_e( 'Send reminder emails before the appointment', 'ironeye-booking' ); ?></label>
+								<p><label for="ieb-rem-min"><?php esc_html_e( 'Send them this many minutes before:', 'ironeye-booking' ); ?></label>
+								<input type="text" id="ieb-rem-min" class="regular-text" name="settings[reminder_minutes]" value="<?php echo esc_attr( $s['reminder_minutes'] ); ?>" placeholder="60, 10"></p>
+								<p class="description"><?php esc_html_e( 'Separate with commas, e.g. “1440, 60, 10” for 1 day, 1 hour and 10 minutes before (up to 5 reminders). A reminder is skipped if the visitor booked after it would have been sent.', 'ironeye-booking' ); ?></p></td></tr>
+						<tr><th><label for="ieb-res"><?php esc_html_e( 'Reminder – subject', 'ironeye-booking' ); ?></label></th>
+							<td><input type="text" class="large-text" id="ieb-res" name="settings[reminder_email_subject]" value="<?php echo esc_attr( $s['reminder_email_subject'] ); ?>"></td></tr>
+						<tr><th><label for="ieb-reb"><?php esc_html_e( 'Reminder – message', 'ironeye-booking' ); ?></label></th>
+							<td><textarea id="ieb-reb" name="settings[reminder_email_body]" rows="9" class="large-text"><?php echo esc_textarea( $s['reminder_email_body'] ); ?></textarea>
+							<p class="description"><?php esc_html_e( 'Use {time_until} for “1 hour”, “10 minutes”, etc.', 'ironeye-booking' ); ?></p></td></tr>
 						<tr><th><?php esc_html_e( 'Placeholders', 'ironeye-booking' ); ?></th>
-							<td class="ieb-placeholders"><code>{visitor_name}</code> <code>{visitor_email}</code> <code>{visitor_phone}</code> <code>{appointment_name}</code> <code>{calendar_name}</code> <code>{duration}</code> <code>{date}</code> <code>{time}</code> <code>{timezone}</code> <code>{visitor_date}</code> <code>{visitor_time}</code> <code>{visitor_timezone}</code> <code>{location}</code> <code>{answers}</code>
+							<td class="ieb-placeholders"><code>{visitor_name}</code> <code>{visitor_email}</code> <code>{visitor_phone}</code> <code>{appointment_name}</code> <code>{calendar_name}</code> <code>{duration}</code> <code>{date}</code> <code>{time}</code> <code>{timezone}</code> <code>{visitor_date}</code> <code>{visitor_time}</code> <code>{visitor_timezone}</code> <code>{location}</code> <code>{answers}</code> <code>{time_until}</code>
 							<p class="description"><?php esc_html_e( '{date}/{time}/{timezone} use the visitor’s time zone in the visitor email and your time zone in your notification.', 'ironeye-booking' ); ?></p></td></tr>
 					</table>
 				</div>
@@ -637,6 +648,14 @@ class IEB_Admin {
 						}
 						?>
 					</td></tr>
+					<?php $reminders = IEB_Reminders::summary( $b, $cal ); ?>
+					<?php if ( $reminders ) : ?>
+						<tr><th><?php esc_html_e( 'Reminder emails', 'ironeye-booking' ); ?></th><td>
+							<?php foreach ( $reminders as $r ) : ?>
+								<div><?php echo esc_html( $r[0] ) . ': ' . self::email_badge( $r[1] ) . ( $r[2] ? ' <span class="description">' . esc_html( $r[2] ) . '</span>' : '' ); // phpcs:ignore WordPress.Security.EscapeOutput ?></div>
+							<?php endforeach; ?>
+						</td></tr>
+					<?php endif; ?>
 					<?php if ( $b['error'] ) : ?>
 						<tr><th><?php esc_html_e( 'Error', 'ironeye-booking' ); ?></th><td><pre class="ieb-error-text"><?php echo esc_html( $b['error'] ); ?></pre></td></tr>
 					<?php endif; ?>
@@ -677,7 +696,9 @@ class IEB_Admin {
 		$labels = array(
 			'sent'    => __( 'Sent', 'ironeye-booking' ),
 			'failed'  => __( 'Failed', 'ironeye-booking' ),
-			'skipped' => __( 'No address', 'ironeye-booking' ),
+			'skipped' => __( 'Skipped', 'ironeye-booking' ),
+			'pending' => __( 'Scheduled', 'ironeye-booking' ),
+			'not sent' => __( 'Not sent', 'ironeye-booking' ),
 			''        => '—',
 		);
 		return '<span class="ieb-badge ieb-badge--mail-' . esc_attr( $status ? $status : 'none' ) . '">' . esc_html( $labels[ $status ] ?? $status ) . '</span>';
@@ -885,6 +906,21 @@ class IEB_Admin {
 
 				<div class="ieb-panel">
 					<h2><?php esc_html_e( 'Email delivery', 'ironeye-booking' ); ?></h2>
+					<?php
+					$last = (int) get_option( IEB_Reminders::LAST_RUN, 0 );
+					$ok   = $last && $last > time() - 15 * MINUTE_IN_SECONDS;
+					?>
+					<p><strong><?php esc_html_e( 'Reminder emails:', 'ironeye-booking' ); ?></strong>
+						<?php
+						if ( $ok ) {
+							echo '<span class="ieb-ok">●</span> ' . esc_html( sprintf( /* translators: %s time ago */ __( 'the reminder check last ran %s ago.', 'ironeye-booking' ), human_time_diff( $last ) ) );
+						} else {
+							echo '<span class="ieb-warn">●</span> ' . esc_html( $last ? sprintf( /* translators: %s time ago */ __( 'the reminder check last ran %s ago, so reminders may arrive late.', 'ironeye-booking' ), human_time_diff( $last ) ) : __( 'the reminder check has not run yet.', 'ironeye-booking' ) );
+						}
+						?>
+					</p>
+					<p class="description"><?php echo esc_html__( 'Reminders are checked every minute by WordPress’s scheduler, which only runs when someone visits your site. For reminders exactly on time (important for 10-minute reminders), ask your host to add a server cron job that runs every minute, or use a free service such as cron-job.org, calling:', 'ironeye-booking' ); ?></p>
+					<div class="ieb-copy"><input type="text" readonly class="large-text code" value="<?php echo esc_attr( site_url( 'wp-cron.php?doing_wp_cron' ) ); ?>" aria-label="<?php esc_attr_e( 'Cron URL', 'ironeye-booking' ); ?>"><button type="button" class="button ieb-copy-btn"><?php esc_html_e( 'Copy', 'ironeye-booking' ); ?></button></div>
 					<p><?php esc_html_e( 'Emails are sent with WordPress’s built-in mail function. Many hosts deliver these poorly (or into spam). For reliable delivery install an SMTP plugin such as “WP Mail SMTP” or “FluentSMTP” and connect it to your email provider (Google Workspace, Microsoft 365, SendGrid, Mailgun, Amazon SES, etc.). Every booking records whether each email was sent; failures are shown in Bookings and can be resent.', 'ironeye-booking' ); ?></p>
 				</div>
 

@@ -7,6 +7,8 @@
 
 defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
 
+wp_clear_scheduled_hook( 'ieb_send_reminders' );
+
 if ( ! get_option( 'ieb_delete_on_uninstall' ) ) {
 	return;
 }

@@ -500,6 +500,72 @@ $ev = end( $mock['events'] );
 check( 200 === $st && ! isset( $ev['conferenceData'] ) && 'https://meet.google.com/fix-ed-link' === $ev['location'], 'option off: fixed Meet link used, no new conference' );
 check( false === IEB_Calendars::sanitize( array( 'location_type' => 'meet', 'meet_auto' => '0' ) )['meet_auto'], 'unticking the option is saved' );
 
+/* ---------------- 13. Reminder emails ---------------- */
+section( '13. Reminder emails (1 hour and 10 minutes before)' );
+$r_id = IEB_Calendars::save( 0, 'Reminder calendar', IEB_Calendars::sanitize( array( 'appointment_name' => 'Reminder call', 'location_type' => 'zoom', 'location_details' => 'https://zoom.us/j/999', 'hours' => weekdays_hours( '09:00', '17:00' ) ) ) );
+$R    = IEB_Calendars::get( $r_id );
+check( ! empty( $R['reminders_enabled'] ) && array( 60, 10 ) === IEB_Calendars::reminder_offsets( $R ), 'reminders on by default: 60 and 10 minutes before' );
+check( '1440, 60, 10' === IEB_Calendars::sanitize( array( 'reminder_minutes' => '10, 1440, abc, 0, 60, 99999, 60' ) )['reminder_minutes'], 'reminder times parsed, cleaned and sorted' );
+check( (bool) wp_next_scheduled( IEB_Reminders::HOOK ), 'reminder check scheduled with WP-Cron' );
+function make_booking( $cal_id, $start, $created, $status = 'confirmed' ) {
+	$id = IEB_Bookings::insert( array( 'token' => bin2hex( random_bytes( 16 ) ), 'calendar_id' => $cal_id, 'status' => $status, 'start_utc' => gmdate( 'Y-m-d H:i:s', $start ), 'end_utc' => gmdate( 'Y-m-d H:i:s', $start + 1800 ), 'visitor_tz' => 'America/Chicago', 'name' => 'Rita Reminder', 'email' => 'rita@example.com', 'phone' => '0123456789', 'answers' => '[]', 'appointment_name' => 'Reminder call', 'location_type' => 'zoom', 'location_details' => 'https://zoom.us/j/999' ) );
+	IEB_Bookings::update( $id, array( 'created_at' => gmdate( 'Y-m-d H:i:s', $created ) ) );
+	return $id;
+}
+$t0 = time() + 3 * DAY_IN_SECONDS; // A clean future "now" so other tests' bookings don't interfere.
+$wpdb->query( 'DELETE FROM ' . IEB_Install::table( 'bookings' ) . " WHERE start_utc > '" . gmdate( 'Y-m-d H:i:s', time() ) . "' AND calendar_id <> $r_id" );
+$b1 = make_booking( $r_id, $t0 + 55 * 60, $t0 - 2 * DAY_IN_SECONDS );
+$mock['mail'] = array();
+IEB_Reminders::run( $t0 - 10 * 60 );
+check( 0 === count( $mock['mail'] ), 'nothing sent before the 1-hour mark' );
+IEB_Reminders::run( $t0 );
+$rb = IEB_Bookings::get( $b1 );
+check( 1 === count( $mock['mail'] ) && 'rita@example.com' === $mock['mail'][0]['to'], '1-hour reminder sent to the visitor' );
+check( false !== strpos( $mock['mail'][0]['subject'], 'starts in 1 hour' ) && false !== strpos( $mock['mail'][0]['message'], 'https://zoom.us/j/999' ) && false !== strpos( $mock['mail'][0]['message'], 'America/Chicago' ), 'reminder says “1 hour”, has the meeting link and visitor time zone' );
+check( 'sent' === $rb['reminders_sent'][60]['status'] && ! isset( $rb['reminders_sent'][10] ), 'status recorded; 10-minute reminder still pending' );
+IEB_Reminders::run( $t0 + 60 );
+check( 1 === count( $mock['mail'] ), 'no duplicate on the next run' );
+IEB_Reminders::run( $t0 + 46 * 60 );
+check( 2 === count( $mock['mail'] ) && false !== strpos( $mock['mail'][1]['subject'], 'starts in 10 minutes' ), '10-minute reminder sent' );
+IEB_Reminders::run( $t0 + 50 * 60 );
+check( 2 === count( $mock['mail'] ), 'nothing more after both reminders' );
+// Booked 30 minutes ahead: 1-hour reminder skipped, 10-minute one sent.
+$b2 = make_booking( $r_id, $t0 + 30 * 60, $t0 );
+$mock['mail'] = array();
+IEB_Reminders::run( $t0 + 60 );
+$rb = IEB_Bookings::get( $b2 );
+check( 0 === count( $mock['mail'] ) && 'skipped' === $rb['reminders_sent'][60]['status'], 'booked 30 min ahead: 1-hour reminder skipped' );
+IEB_Reminders::run( $t0 + 20 * 60 );
+check( 1 === count( $mock['mail'] ) && false !== strpos( $mock['mail'][0]['subject'], '10 minutes' ), '… and the 10-minute reminder still sent' );
+// Cron was late: both due at once → only the closest, with the real time left.
+$b3 = make_booking( $r_id, $t0 + 5 * 60, $t0 - DAY_IN_SECONDS );
+$mock['mail'] = array();
+IEB_Reminders::run( $t0 );
+$rb = IEB_Bookings::get( $b3 );
+check( 1 === count( $mock['mail'] ) && 'skipped' === $rb['reminders_sent'][60]['status'] && 'sent' === $rb['reminders_sent'][10]['status'], 'late check sends one reminder, not two' );
+check( false !== strpos( $mock['mail'][0]['subject'], '5 minutes' ), 'late reminder states the real time left (5 minutes)' );
+// Cancelled and disabled calendars.
+$b4 = make_booking( $r_id, $t0 + 50 * 60, $t0 - DAY_IN_SECONDS, 'cancelled' );
+$mock['mail'] = array();
+IEB_Reminders::run( $t0 );
+check( 0 === count( $mock['mail'] ), 'no reminders for cancelled bookings' );
+$Rs                      = array_intersect_key( $R, IEB_Calendars::defaults() );
+$Rs['reminders_enabled'] = false;
+IEB_Calendars::save( $r_id, 'Reminder calendar', $Rs );
+$b5 = make_booking( $r_id, $t0 + 50 * 60, $t0 - DAY_IN_SECONDS );
+IEB_Reminders::run( $t0 );
+check( 0 === count( $mock['mail'] ), 'no reminders when switched off for the calendar' );
+$Rs['reminders_enabled'] = true;
+IEB_Calendars::save( $r_id, 'Reminder calendar', $Rs );
+// Email failure is recorded.
+$mock['mail_fail'] = true;
+IEB_Reminders::run( $t0 );
+$mock['mail_fail'] = false;
+$rb = IEB_Bookings::get( $b5 );
+check( 'failed' === $rb['reminders_sent'][60]['status'] && '' !== $rb['reminders_sent'][60]['error'], 'failed reminder recorded with the error' );
+$sum = IEB_Reminders::summary( $rb, IEB_Calendars::get( $r_id ) );
+check( 2 === count( $sum ) && '1 hour before' === $sum[0][0] && 'failed' === $sum[0][1] && 'pending' === $sum[1][1], 'dashboard summary: 1 hour failed, 10 minutes scheduled' );
+
 /* ---------------- 11. Security ---------------- */
 section( '11. Access control' );
 wp_set_current_user( 0 );

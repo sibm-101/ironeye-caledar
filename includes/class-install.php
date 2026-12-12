@@ -12,7 +12,7 @@ defined( 'ABSPATH' ) || exit;
  */
 class IEB_Install {
 
-	const DB_VERSION = '1';
+	const DB_VERSION = '2';
 	const CAP        = 'manage_ironeye_booking';
 
 	/**
@@ -79,6 +79,7 @@ class IEB_Install {
   admin_email_status varchar(20) NOT NULL DEFAULT '',
   visitor_email_status varchar(20) NOT NULL DEFAULT '',
   email_error text NULL,
+  reminders_sent text NULL,
   error text NULL,
   created_at datetime NOT NULL,
   PRIMARY KEY  (id),

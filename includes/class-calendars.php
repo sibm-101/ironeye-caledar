@@ -101,6 +101,10 @@ class IEB_Calendars {
 			'questions'             => array(),
 			'visitor_email_subject' => 'Confirmed: {appointment_name} on {date}',
 			'visitor_email_body'    => "Hi {visitor_name},\n\nYour {appointment_name} is confirmed.\n\nWhen: {date} at {time} ({timezone})\nWhere: {location}\n\nA calendar invitation has also been sent to you. We look forward to speaking with you.\n\nIroneye",
+			'reminders_enabled'     => true,
+			'reminder_minutes'      => '60, 10',
+			'reminder_email_subject' => 'Reminder: your {appointment_name} starts in {time_until}',
+			'reminder_email_body'   => "Hi {visitor_name},\n\nThis is a reminder that your {appointment_name} starts in {time_until}.\n\nWhen: {date} at {time} ({timezone})\nWhere: {location}\n\nSee you soon,\nIroneye",
 			'admin_email_subject'   => 'New booking: {visitor_name} - {appointment_name} on {date}',
 			'admin_email_body'      => "You have a new booking.\n\nName: {visitor_name}\nEmail: {visitor_email}\nPhone: {visitor_phone}\n\nAppointment: {appointment_name}\nWhen: {date} at {time} ({timezone})\nVisitor time: {visitor_date} at {visitor_time} ({visitor_timezone})\nWhere: {location}\n\n{answers}",
 			'thanks_headline'       => 'You are booked in!',
@@ -251,16 +255,19 @@ class IEB_Calendars {
 
 		// Missing keys fall back to the defaults; fields submitted empty stay empty
 		// (except email subjects/bodies and the thank-you headline, which must not be blank).
-		foreach ( array( 'visitor_email_subject', 'admin_email_subject', 'thanks_headline', 'headline' ) as $key ) {
+		$out['reminders_enabled'] = isset( $raw['reminders_enabled'] ) ? ! empty( $raw['reminders_enabled'] ) : $d['reminders_enabled'];
+		$out['reminder_minutes']  = isset( $raw['reminder_minutes'] ) ? implode( ', ', self::parse_offsets( $raw['reminder_minutes'] ) ) : $d['reminder_minutes'];
+
+		foreach ( array( 'visitor_email_subject', 'admin_email_subject', 'reminder_email_subject', 'thanks_headline', 'headline' ) as $key ) {
 			$out[ $key ] = sanitize_text_field( $raw[ $key ] ?? $d[ $key ] );
 		}
-		foreach ( array( 'visitor_email_body', 'admin_email_body' ) as $key ) {
+		foreach ( array( 'visitor_email_body', 'admin_email_body', 'reminder_email_body' ) as $key ) {
 			$out[ $key ] = sanitize_textarea_field( $raw[ $key ] ?? $d[ $key ] );
 		}
 		foreach ( array( 'thanks_message', 'intro_text' ) as $key ) {
 			$out[ $key ] = wp_kses_post( $raw[ $key ] ?? $d[ $key ] );
 		}
-		foreach ( array( 'visitor_email_subject', 'admin_email_subject', 'visitor_email_body', 'admin_email_body', 'thanks_headline' ) as $key ) {
+		foreach ( array( 'visitor_email_subject', 'admin_email_subject', 'visitor_email_body', 'admin_email_body', 'reminder_email_subject', 'reminder_email_body', 'thanks_headline' ) as $key ) {
 			if ( '' === trim( $out[ $key ] ) ) {
 				$out[ $key ] = $d[ $key ];
 			}
@@ -353,6 +360,35 @@ class IEB_Calendars {
 			return $v;
 		}
 		return '24:00' === $v ? '24:00' : '';
+	}
+
+	/**
+	 * Parse "60, 10" (minutes) into a sorted list (largest first), 1 minute – 7 days, max 5.
+	 *
+	 * @param mixed $value Text or array.
+	 * @return int[]
+	 */
+	public static function parse_offsets( $value ) {
+		$parts = is_array( $value ) ? $value : preg_split( '/[^0-9]+/', (string) $value );
+		$out   = array();
+		foreach ( $parts as $p ) {
+			$m = (int) $p;
+			if ( $m >= 1 && $m <= 10080 ) {
+				$out[ $m ] = $m;
+			}
+		}
+		rsort( $out );
+		return array_slice( array_values( $out ), 0, 5 );
+	}
+
+	/**
+	 * Reminder offsets for a calendar (minutes before, largest first).
+	 *
+	 * @param array $cal Calendar.
+	 * @return int[]
+	 */
+	public static function reminder_offsets( array $cal ) {
+		return empty( $cal['reminders_enabled'] ) ? array() : self::parse_offsets( $cal['reminder_minutes'] ?? '' );
 	}
 
 	/**
