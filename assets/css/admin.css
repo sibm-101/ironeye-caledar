@@ -15,7 +15,13 @@
 .ieb-hours td { padding: 6px 0; }
 .ieb-interval { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
 .ieb-day-row .ieb-unavailable { display: none; color: #8c8f94; }
-.ieb-day-row.is-off .ieb-interval, .ieb-day-row.is-off .ieb-add-interval { display: none; }
+.ieb-day-row.is-off .ieb-interval, .ieb-day-row.is-off .ieb-add-interval, .ieb-day-row.is-off .ieb-copy-day { display: none; }
+.ieb-copy-panel { margin: 8px 0 4px; padding: 10px 14px; border: 1px solid #c3c4c7; border-radius: 4px; background: #f6f7f7; max-width: 520px; }
+.ieb-copy-panel[hidden] { display: none; }
+.ieb-copy-panel legend { font-weight: 600; padding: 0 4px; }
+.ieb-copy-panel label { display: inline-block; margin: 2px 14px 4px 0; }
+.ieb-copy-quick { margin: 0 0 6px; }
+.ieb-copied { color: #00a32a; margin-left: 8px; }
 .ieb-day-row.is-off .ieb-unavailable { display: inline; }
 .ieb-remove-interval { color: #b32d2e; font-size: 14px; }
 .ieb-blackout-add { margin-bottom: 6px; }

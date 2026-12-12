@@ -316,7 +316,24 @@ class IEB_Admin {
 										</div>
 									<?php endforeach; ?>
 									<button type="button" class="button button-small ieb-add-interval"><?php esc_html_e( '+ Add hours', 'ironeye-booking' ); ?></button>
+									<button type="button" class="button button-small ieb-copy-day" aria-expanded="false" aria-controls="ieb-copy-<?php echo esc_attr( $day ); ?>"><?php esc_html_e( 'Copy times to…', 'ironeye-booking' ); ?></button>
 									<span class="ieb-unavailable"><?php esc_html_e( 'Unavailable', 'ironeye-booking' ); ?></span>
+									<fieldset class="ieb-copy-panel" id="ieb-copy-<?php echo esc_attr( $day ); ?>" hidden>
+										<legend><?php echo esc_html( sprintf( /* translators: %s day name */ __( 'Copy %s’s times to:', 'ironeye-booking' ), $label ) ); ?></legend>
+										<p class="ieb-copy-quick">
+											<button type="button" class="button-link" data-pick="weekdays"><?php esc_html_e( 'Weekdays', 'ironeye-booking' ); ?></button> ·
+											<button type="button" class="button-link" data-pick="all"><?php esc_html_e( 'All days', 'ironeye-booking' ); ?></button> ·
+											<button type="button" class="button-link" data-pick="none"><?php esc_html_e( 'None', 'ironeye-booking' ); ?></button>
+										</p>
+										<?php foreach ( IEB_Calendars::DAYS as $target => $target_label ) : ?>
+											<?php if ( $target === $day ) { continue; } ?>
+											<label><input type="checkbox" value="<?php echo esc_attr( $target ); ?>"> <?php echo esc_html( $target_label ); ?></label>
+										<?php endforeach; ?>
+										<p>
+											<button type="button" class="button button-primary button-small ieb-copy-apply"><?php esc_html_e( 'Copy', 'ironeye-booking' ); ?></button>
+											<button type="button" class="button button-small ieb-copy-cancel"><?php esc_html_e( 'Cancel', 'ironeye-booking' ); ?></button>
+										</p>
+									</fieldset>
 								</td>
 							</tr>
 						<?php endforeach; ?>

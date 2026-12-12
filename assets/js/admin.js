@@ -60,6 +60,80 @@
 			reindex( $row );
 			$new.find( 'input' ).eq( 0 ).trigger( 'focus' );
 		} );
+		/* Copy one day's hours to other days. */
+		function closeCopy( $panel ) {
+			$panel.prop( 'hidden', true );
+			$panel.closest( 'td' ).find( '.ieb-copy-day' ).attr( 'aria-expanded', 'false' );
+		}
+		$( document ).on( 'click', '.ieb-copy-day', function () {
+			var $panel = $( this ).closest( 'td' ).find( '.ieb-copy-panel' );
+			var open = $panel.prop( 'hidden' );
+			$( '.ieb-copy-panel' ).each( function () {
+				closeCopy( $( this ) );
+			} );
+			if ( open ) {
+				$panel.find( 'input' ).prop( 'checked', false );
+				$panel.prop( 'hidden', false );
+				$( this ).attr( 'aria-expanded', 'true' );
+				$panel.find( 'input' ).first().trigger( 'focus' );
+			}
+		} );
+		$( document ).on( 'click', '.ieb-copy-panel [data-pick]', function () {
+			var pick = $( this ).data( 'pick' );
+			$( this ).closest( '.ieb-copy-panel' ).find( 'input' ).each( function () {
+				this.checked = pick === 'all' || ( pick === 'weekdays' && [ 'mon', 'tue', 'wed', 'thu', 'fri' ].indexOf( this.value ) !== -1 );
+			} );
+		} );
+		$( document ).on( 'click', '.ieb-copy-cancel', function () {
+			var $panel = $( this ).closest( '.ieb-copy-panel' );
+			closeCopy( $panel );
+			$panel.closest( 'td' ).find( '.ieb-copy-day' ).trigger( 'focus' );
+		} );
+		$( document ).on( 'keydown', '.ieb-copy-panel', function ( e ) {
+			if ( e.key === 'Escape' ) {
+				$( this ).find( '.ieb-copy-cancel' ).trigger( 'click' );
+			}
+		} );
+		$( document ).on( 'click', '.ieb-copy-apply', function () {
+			var $panel = $( this ).closest( '.ieb-copy-panel' );
+			var $src = $panel.closest( 'tr' );
+			var targets = $panel.find( 'input:checked' ).map( function () {
+				return this.value;
+			} ).get();
+			if ( ! targets.length ) {
+				window.alert( 'Choose at least one day to copy to.' );
+				return;
+			}
+			var $intervals = $src.find( '.ieb-interval' );
+			targets.forEach( function ( day ) {
+				var $row = $( '.ieb-day-row[data-day="' + day + '"]' );
+				$row.find( '.ieb-interval' ).remove();
+				var $anchor = $row.find( '.ieb-add-interval' );
+				$intervals.each( function () {
+					var $clone = $( this ).clone();
+					// Clone doesn't copy typed-in values reliably: copy them explicitly.
+					$clone.find( 'input' ).eq( 0 ).val( $( this ).find( 'input' ).eq( 0 ).val() );
+					$clone.find( 'input' ).eq( 1 ).val( $( this ).find( 'input' ).eq( 1 ).val() );
+					var label = $row.find( 'th label' ).text().trim();
+					$clone.find( 'input' ).eq( 0 ).attr( 'aria-label', label + ' start' );
+					$clone.find( 'input' ).eq( 1 ).attr( 'aria-label', label + ' end' );
+					$anchor.before( $clone );
+				} );
+				reindex( $row );
+				$row.find( '.ieb-day-toggle' ).prop( 'checked', true ).trigger( 'change' );
+			} );
+			closeCopy( $panel );
+			var $btn = $src.find( '.ieb-copy-day' );
+			$src.find( '.ieb-copied' ).remove();
+			var $msg = $( '<span class="ieb-copied" role="status">' ).text( 'Copied to ' + targets.length + ' day' + ( targets.length > 1 ? 's' : '' ) + ' – remember to save.' );
+			$btn.after( $msg ).trigger( 'focus' );
+			setTimeout( function () {
+				$msg.fadeOut( 400, function () {
+					$msg.remove();
+				} );
+			}, 4000 );
+		} );
+
 		$( document ).on( 'click', '.ieb-remove-interval', function () {
 			var $row = $( this ).closest( 'tr' );
 			if ( $row.find( '.ieb-interval' ).length > 1 ) {
